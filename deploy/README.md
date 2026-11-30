@@ -42,6 +42,8 @@ sudo env SMOKE_BASE_URL=https://YOUR_EXISTING_DOMAIN bash /tmp/eab-credit-instal
 
 `SMOKE_BASE_URL` is required and must identify this application's existing nginx origin. There is no default origin and no nginx setup step. The installer verifies the archive, creates an isolated Python environment, checks dependency compatibility and model predictions, runs backend tests, and switches `/opt/eab-credit/current` only after preflight succeeds. It then restarts the existing EAB service and checks HTTP predictions, followed by another restart check. A failed activation switches back to the previous release and restarts EAB; configuration remains untouched. Verification logs live under `/opt/eab-credit/verification/RELEASE/`.
 
+Use the final HTTPS URL when the site redirects HTTP to HTTPS. The checker also resolves redirects using its GET health request before sending scoring POSTs, and reports the status and response body when an endpoint returns non-JSON. A direct Gunicorn API check runs before the public-origin check to distinguish app failures from routing failures.
+
 Gunicorn listens on **127.0.0.1:5001**. If your existing nginx site listens on loopback port 8080, access it from your laptop through an SSH tunnel:
 
 ```bash
