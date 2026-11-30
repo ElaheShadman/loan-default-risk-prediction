@@ -130,3 +130,6 @@ data/
 
 # Frontend dependencies and generated assets
 node_modules/
+
+# Generated deployment bundles and verification reports
+release-bundles/
