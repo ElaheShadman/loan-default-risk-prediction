@@ -23,6 +23,7 @@ def main():
     dirty = tracked_dirty or bool(untracked)
     if dirty and not args.allow_dirty:
         raise SystemExit("Commit the deployment source first, or use --allow-dirty for a clearly labelled local preview.")
+    subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', str(ROOT / 'scripts/tests')], cwd=ROOT, check=True)
     subprocess.run(["npm", "run", "build"], cwd=ROOT / "flask_app/frontend", check=True)
     subprocess.run([sys.executable, str(ROOT / "scripts/check_release.py")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
