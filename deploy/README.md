@@ -4,7 +4,7 @@ This installer targets **Debian 13 (Trixie), x86_64, Python 3.13**, with systemd
 
 This is an **update of the existing running EAB deployment**, not a fresh VM setup. It requires the active `eab-credit` service to use `/opt/eab-credit/current/flask_app` and `/opt/eab-credit/current/.venv/bin/gunicorn`. It checks the live app's health and available disk space before creating a candidate release. Existing service configuration, system packages, accounts, old releases and Python environments are preserved.
 
-Linux uses **xgboost-cpu 3.4.1**, the same model version without NVIDIA/CUDA dependencies. Pip caching is disabled during installation. The new release gets its own environment because the older live environment may contain incompatible model-library versions; it is never overwritten or deleted.
+Linux uses **xgboost-cpu 3.4.1**, the same model version without NVIDIA/CUDA dependencies. Pip caching is disabled during installation. Package staging uses the candidate release's `.pip-tmp` directory on the `/opt/eab-credit` filesystem, avoiding small RAM-backed `/tmp` mounts. The disk-space check applies to that release filesystem. The new release gets its own environment because the older live environment may contain incompatible model-library versions; it is never overwritten or deleted.
 
 **Your nginx configuration is preserved unconditionally.** The installer never installs or upgrades nginx, writes its configuration or site links, or reloads/restarts its service. It only checks that nginx is installed and that `nginx -t` succeeds. The included nginx and systemd templates are reference material; the installer never applies them. Rollback restores the active release symlink and restarts the existing EAB service.
 

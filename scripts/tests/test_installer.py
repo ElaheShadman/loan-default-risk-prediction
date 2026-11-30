@@ -56,6 +56,16 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn('xgboost', selected)
         self.assertEqual(str(selected['xgboost-cpu'].specifier), '==3.4.1')
 
+    def test_package_staging_uses_the_release_disk_instead_of_tmpfs(self):
+        source = INSTALLER.read_text()
+        self.assertIn('df -Pk "$install_root"', source)
+        self.assertNotIn('df -Pk /tmp', source)
+        self.assertNotIn('"$install_root" /tmp', source)
+        self.assertIn('pip_tmp="$release_dir/.pip-tmp"', source)
+        for line in source.splitlines():
+            if '-m pip install' in line or '-m venv' in line:
+                self.assertTrue(line.strip().startswith('TMPDIR="$pip_tmp"'), line)
+
 
 if __name__ == '__main__':
     unittest.main()

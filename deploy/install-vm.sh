@@ -61,14 +61,13 @@ with urlopen(sys.argv[1].rstrip('/') + '/api/health', timeout=10) as response:
     if response.status != 200 or json.load(response) != {'status': 'ok'}:
         raise SystemExit('The existing live app did not pass its health check')
 PY
-# Check both the release filesystem and pip's temporary directory before writes.
-for disk_path in "$install_root" /tmp; do
-  available_disk_kib=$(df -Pk "$disk_path" | awk 'NR==2 {print $4}')
-  if [ "$available_disk_kib" -lt 750000 ]; then
-    echo "Insufficient free disk space at $disk_path (need 750000 KiB). The live release is unchanged." >&2
-    exit 2
-  fi
-done
+# Both the new environment and pip temporary files use this disk filesystem.
+# /tmp may be a small RAM-backed mount, so it is not used for package staging.
+available_disk_kib=$(df -Pk "$install_root" | awk 'NR==2 {print $4}')
+if [ "$available_disk_kib" -lt 750000 ]; then
+  echo "Insufficient free disk space at $install_root (need 750000 KiB). The live release is unchanged." >&2
+  exit 2
+fi
 install -d -m 0755 "$install_root/releases" "$install_root/verification"
 stage=$(mktemp -d "$install_root/releases/.staging-XXXXXX")
 python3 - "$bundle" "$stage" <<'PY'
@@ -141,11 +140,13 @@ on_failure() {
 }
 trap 'on_failure "$?"' ERR
 
-python3 -m venv "$release_dir/.venv"
+pip_tmp="$release_dir/.pip-tmp"
+install -d -m 0700 "$pip_tmp"
+TMPDIR="$pip_tmp" python3 -m venv "$release_dir/.venv"
 if [ -n "$WHEELHOUSE" ]; then
-  "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --no-index --find-links "$WHEELHOUSE" --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
+  TMPDIR="$pip_tmp" "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --no-index --find-links "$WHEELHOUSE" --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
 else
-  "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
+  TMPDIR="$pip_tmp" "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
 fi
 "$release_dir/.venv/bin/python" -m pip check
 "$release_dir/.venv/bin/python" -m pip freeze > "$log_dir/pip-freeze.txt"
