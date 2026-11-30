@@ -32,9 +32,42 @@ We assume the first mistake costs more to the business (5×), and this asymmetry
 | B | 9–12 | Ayush | Bias–variance, Random Forest, tuned XGBoost, feature selection |
 | C | 13–17 | Benjamin | Model comparison, calibration, evaluation, pricing, deployment |
 
-## How to run
+## Run the app locally
+
+Use Python 3.13 and Node.js 22.12+ (or 24+). From the repository root:
+
 ```bash
-pip install "pandas<3" numpy matplotlib scikit-learn xgboost joblib kagglehub jupyter
-jupyter notebook lending_notebook.ipynb
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r flask_app/requirements.txt
+npm --prefix flask_app/frontend ci
+npm --prefix flask_app/frontend run build
+.venv/bin/python flask_app/app.py
 ```
-The dataset is downloaded automatically with `kagglehub` on the first run.
+
+Open http://127.0.0.1:5001. Flask serves both the built React portal and the API. The app loads the three files in `lending_artifacts/`; it does not download Kaggle data or train a model. Dependencies are pinned to the versions recorded in the model metadata, and startup checks the input columns and library versions.
+
+The form collects the selected inputs, derives loan-to-income from amount and income, and calculates DTI from monthly debt payments. Decisions use the unrounded calibrated probability and the thresholds from metadata. Optional blank fields use training defaults. Pricing and repayment calculations use the notebook's illustrative assumptions.
+
+For frontend development, keep Flask running and start `npm --prefix flask_app/frontend run dev` in another terminal. Open http://localhost:5173; Vite forwards `/api` requests to Flask.
+
+## Run the notebook
+
+After installing the app requirements above:
+
+```bash
+.venv/bin/python -m pip install matplotlib kagglehub jupyter
+.venv/bin/jupyter notebook lending_notebook.ipynb
+```
+
+The dataset is downloaded automatically with `kagglehub` on the first run. Rerunning the notebook replaces all three model artifacts. If the selected features or library versions change, update the app schema, requirements, and examples, then rerun the checks before serving the new model.
+
+## Checks
+
+```bash
+PYTHONPATH=flask_app .venv/bin/python -m unittest discover -s flask_app/tests -v
+npm --prefix flask_app/frontend test
+npm --prefix flask_app/frontend run lint
+npm --prefix flask_app/frontend run build
+```
+
+These cover input validation, selected feature mapping, calibration and decision boundaries, repayment calculations, and the example applications. VM deployment configuration will be prepared separately.
