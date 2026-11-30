@@ -1,0 +1,5 @@
+# Share the app's exact artifact-compatible versions instead of maintaining
+# a second, incompatible set of model dependencies.
+-r ../flask_app/requirements.txt
+scipy==1.17.1
+threadpoolctl==3.6.0

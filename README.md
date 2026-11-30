@@ -70,4 +70,8 @@ npm --prefix flask_app/frontend run lint
 npm --prefix flask_app/frontend run build
 ```
 
-These cover input validation, selected feature mapping, calibration and decision boundaries, repayment calculations, and the example applications. VM deployment configuration will be prepared separately.
+These cover input validation, selected feature mapping, calibration and decision boundaries, repayment calculations, and the example applications.
+
+## VM deployment
+
+See [deploy/README.md](deploy/README.md) for Debian 13 deployment with Gunicorn, nginx, systemd, release packaging, verification, and rollback. Prepare a release bundle locally with `.venv/bin/python scripts/package_release.py` after committing the source and artifacts.
