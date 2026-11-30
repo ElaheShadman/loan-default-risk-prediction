@@ -2,6 +2,10 @@
 
 This installer targets **Debian 13 (Trixie), x86_64, Python 3.13**, with systemd. It installs a versioned release under `/opt/eab-credit/releases/`, runs Gunicorn as the `eab-credit` service account, and serves the built portal through nginx. Model-library versions come from the app requirements and must match `lending_artifacts/metadata.json`. The VM does not need Node.js or Kaggle data.
 
+**Your nginx configuration is preserved unconditionally.** The installer never installs or upgrades nginx, writes its configuration or site links, or reloads/restarts its service. It only checks that nginx is installed and that `nginx -t` succeeds. The included nginx template is reference material; the installer never applies it. Rollback restores only the EAB release and systemd unit.
+
+Your existing nginx site must already route this application to `127.0.0.1:5001`, and either proxy the frontend to Flask or serve the EAB release's frontend directory. Before deployment, inspect the existing setup and adapt the app to it if necessary.
+
 ## Prepare locally
 
 Install the Python requirements and frontend dependencies as described in the repository README. Build and verify the app:
@@ -29,26 +33,24 @@ Replace `COMMIT`, `SHA256`, `USER`, and `VM_HOST` below with the values for your
 scp release-bundles/eab-credit-COMMIT.tar.gz USER@VM_HOST:/tmp/
 scp deploy/install-vm.sh USER@VM_HOST:/tmp/eab-credit-install.sh
 ssh USER@VM_HOST
-sudo bash /tmp/eab-credit-install.sh /tmp/eab-credit-COMMIT.tar.gz SHA256
+sudo env SMOKE_BASE_URL=https://YOUR_EXISTING_DOMAIN bash /tmp/eab-credit-install.sh /tmp/eab-credit-COMMIT.tar.gz SHA256
 ```
 
-The installer verifies the archive, creates an isolated Python environment, checks dependency compatibility and model predictions, runs backend tests, and switches `/opt/eab-credit/current` only after preflight succeeds. It then checks the HTTP service, restarts it, and checks predictions again. A failed activation restores the previous release and saved configuration. Verification logs live under `/opt/eab-credit/verification/RELEASE/`.
+`SMOKE_BASE_URL` is required and must identify this application's existing nginx origin. There is no default origin and no nginx setup step. The installer verifies the archive, creates an isolated Python environment, checks dependency compatibility and model predictions, runs backend tests, and switches `/opt/eab-credit/current` only after preflight succeeds. It then checks the HTTP service, restarts EAB, and checks predictions again. A failed activation restores the previous EAB release and systemd unit; nginx is untouched throughout. Verification logs live under `/opt/eab-credit/verification/RELEASE/`.
 
-The first-install nginx template listens on **127.0.0.1:8080**, and Gunicorn listens on **127.0.0.1:5001**. Access it from your laptop through an SSH tunnel:
+Gunicorn listens on **127.0.0.1:5001**. If your existing nginx site listens on loopback port 8080, access it from your laptop through an SSH tunnel:
 
 ```bash
 ssh -N -L 8080:127.0.0.1:8080 USER@VM_HOST
 ```
 
-Open http://127.0.0.1:8080 locally. For public access, configure your domain and TLS in the nginx site and run the HTTP check against that origin. The installer does not change firewall rules.
-
-If the VM already has an enabled EAB nginx site, preserve its domain/TLS configuration:
+Open http://127.0.0.1:8080 locally. For a loopback site, set the installer origin accordingly:
 
 ```bash
-sudo env PRESERVE_NGINX=1 SMOKE_BASE_URL=https://YOUR_DOMAIN bash /tmp/eab-credit-install.sh /tmp/eab-credit-COMMIT.tar.gz SHA256
+sudo env SMOKE_BASE_URL=http://127.0.0.1:8080 bash /tmp/eab-credit-install.sh /tmp/eab-credit-COMMIT.tar.gz SHA256
 ```
 
-The installer keeps the previous `current/frontend-dist` path available for existing sites. The new template uses `current/flask_app/frontend/dist`. `WHEELHOUSE=/path/to/wheels` optionally installs packages from a prepared offline wheel directory.
+Existing public domain and TLS settings are used as they stand. The installer keeps the previous `current/frontend-dist` path available for existing sites; the frontend also exists at `current/flask_app/frontend/dist`. `WHEELHOUSE=/path/to/wheels` optionally installs packages from a prepared offline wheel directory. Firewall rules are unchanged.
 
 ## Check and restart
 
@@ -56,7 +58,7 @@ The installer keeps the previous `current/frontend-dist` path available for exis
 sudo systemctl status eab-credit
 sudo journalctl -u eab-credit -n 100 --no-pager
 sudo nginx -t
-/opt/eab-credit/current/.venv/bin/python /opt/eab-credit/current/scripts/smoke_http.py http://127.0.0.1:8080
+/opt/eab-credit/current/.venv/bin/python /opt/eab-credit/current/scripts/smoke_http.py https://YOUR_EXISTING_DOMAIN
 sudo systemctl restart eab-credit
 ```
 

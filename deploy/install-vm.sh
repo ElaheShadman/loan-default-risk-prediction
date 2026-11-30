@@ -2,15 +2,14 @@
 # Run on the authorized Debian Trixie VM after uploading a trusted bundle.
 set -Eeuo pipefail
 if ! [ -v WHEELHOUSE ]; then WHEELHOUSE=""; fi
-PRESERVE_NGINX=${PRESERVE_NGINX:-0}
-SMOKE_BASE_URL=${SMOKE_BASE_URL:-http://127.0.0.1:8080}
-if [[ "$PRESERVE_NGINX" != 0 && "$PRESERVE_NGINX" != 1 ]]; then
-  echo "PRESERVE_NGINX must be 0 or 1." >&2
-  exit 2
-fi
+SMOKE_BASE_URL=${SMOKE_BASE_URL:-}
 
 if [ "$#" -ne 2 ] || [ "$EUID" -ne 0 ]; then
   echo "Usage: sudo bash install-vm.sh /tmp/eab-credit-COMMIT.tar.gz SHA256" >&2
+  exit 2
+fi
+if [[ "$SMOKE_BASE_URL" != http://* && "$SMOKE_BASE_URL" != https://* ]]; then
+  echo "Set SMOKE_BASE_URL to this app's existing nginx origin before deployment." >&2
   exit 2
 fi
 umask 022
@@ -22,14 +21,17 @@ if ! [[ "$expected_sha" =~ ^[a-fA-F0-9]{64}$ ]]; then
 fi
 printf '%s  %s\n' "$expected_sha" "$bundle" | sha256sum -c -
 . /etc/os-release
-if [ "$PRESERVE_NGINX" -eq 1 ] && { [ ! -s /etc/nginx/sites-available/eab-credit ] || [ ! -e /etc/nginx/sites-enabled/eab-credit ]; }; then
-  echo "PRESERVE_NGINX=1 requires an existing configured and enabled EAB nginx site." >&2
-  exit 2
-fi
 if [ "$VERSION_CODENAME" != trixie ] || [ "$(uname -m)" != x86_64 ]; then
   echo "This pinned release targets Debian Trixie x86_64; verify another platform separately." >&2
   exit 2
 fi
+# nginx belongs to the VM administrator. Never install it, write its files,
+# change site links, or reload/restart it, including on rollback.
+if ! command -v nginx >/dev/null 2>&1; then
+  echo "An existing nginx installation is required; this installer will not install or configure it." >&2
+  exit 2
+fi
+nginx -t
 if ! command -v python3 >/dev/null 2>&1; then
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
@@ -91,7 +93,7 @@ if [ -L "$install_root/current" ] && [ -d "$install_root/current" ]; then
   old_release=$(readlink -f "$install_root/current")
 fi
 printf '%s\n' "$old_release" > "$log_dir/previous-release.txt"
-config_touched=0
+unit_touched=0
 activated=0
 
 set_current() {
@@ -110,19 +112,14 @@ on_failure() {
     systemctl stop eab-credit
     if [ -n "$old_release" ]; then set_current "$old_release"; else rm -f "$install_root/current"; fi
   fi
-  if [ "$config_touched" -eq 1 ]; then
-    if [ ! -e "$log_dir/unit.before" ]; then systemctl disable eab-credit; fi
-    for pair in "unit:/etc/systemd/system/eab-credit.service" "nginx:/etc/nginx/sites-available/eab-credit" "enabled:/etc/nginx/sites-enabled/eab-credit"; do
-      name=$(printf '%s' "$pair" | cut -d: -f1)
-      path=$(printf '%s' "$pair" | cut -d: -f2-)
-      if [ -e "$log_dir/$name.before" ] || [ -L "$log_dir/$name.before" ]; then
-        cp -a --remove-destination "$log_dir/$name.before" "$path"
-      else
-        rm -f "$path"
-      fi
-    done
+  if [ "$unit_touched" -eq 1 ]; then
+    if [ -e "$log_dir/unit.before" ] || [ -L "$log_dir/unit.before" ]; then
+      cp -a --remove-destination "$log_dir/unit.before" /etc/systemd/system/eab-credit.service
+    else
+      systemctl disable eab-credit
+      rm -f /etc/systemd/system/eab-credit.service
+    fi
     systemctl daemon-reload
-    nginx -t && systemctl reload nginx
     if [ -n "$old_release" ]; then systemctl restart eab-credit; fi
   fi
   echo "Installation failed; previous activation restored where present. Evidence: $log_dir" >&2
@@ -132,7 +129,7 @@ trap 'on_failure "$?"' ERR
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends python3 python3-venv nginx libgomp1 libstdc++6 ca-certificates
+apt-get install -y --no-install-recommends python3 python3-venv libgomp1 libstdc++6 ca-certificates
 python3 -c 'import sys; assert sys.version_info[:2] == (3,13), "Expected Python 3.13 on Trixie"'
 if ! getent group eab-credit >/dev/null 2>&1; then groupadd --system eab-credit; fi
 if ! id eab-credit >/dev/null 2>&1; then
@@ -159,24 +156,16 @@ if ! systemctl is-active --quiet eab-credit && ss -ltnH '( sport = :5001 )' | aw
   echo "Port 5001 is occupied by a different service; no process will be killed." >&2
   exit 2
 fi
-for pair in "unit:/etc/systemd/system/eab-credit.service" "nginx:/etc/nginx/sites-available/eab-credit" "enabled:/etc/nginx/sites-enabled/eab-credit"; do
-  name=$(printf '%s' "$pair" | cut -d: -f1)
-  path=$(printf '%s' "$pair" | cut -d: -f2-)
-  if [ -e "$path" ] || [ -L "$path" ]; then cp -a "$path" "$log_dir/$name.before"; fi
-done
-config_touched=1
-install -m 0644 "$release_dir/deploy/eab-credit.service" /etc/systemd/system/eab-credit.service
-if [ "$PRESERVE_NGINX" -eq 0 ]; then
-  install -m 0644 "$release_dir/deploy/nginx.conf" /etc/nginx/sites-available/eab-credit
-  ln -sfn /etc/nginx/sites-available/eab-credit /etc/nginx/sites-enabled/eab-credit
+if [ -e /etc/systemd/system/eab-credit.service ] || [ -L /etc/systemd/system/eab-credit.service ]; then
+  cp -a /etc/systemd/system/eab-credit.service "$log_dir/unit.before"
 fi
-nginx -t
+unit_touched=1
+install -m 0644 "$release_dir/deploy/eab-credit.service" /etc/systemd/system/eab-credit.service
 activated=1
 set_current "$release_dir"
 systemctl daemon-reload
 systemctl enable eab-credit
 systemctl restart eab-credit
-systemctl reload nginx
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-first-start.json"
 systemctl restart eab-credit
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-after-restart.json"
@@ -191,4 +180,4 @@ fi
 df -h / > "$log_dir/disk.txt"
 ss -ltnp > "$log_dir/listeners.txt"
 echo "Verified demo at $SMOKE_BASE_URL (loopback URLs require a tunnel for remote browsers)."
-echo "No firewall rules or paid resources were changed. Evidence: $log_dir"
+echo "nginx configuration and service were left untouched. Evidence: $log_dir"
