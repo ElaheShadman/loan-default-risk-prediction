@@ -21,7 +21,7 @@ We assume the first mistake costs more to the business (5×), and this asymmetry
 - Finished loans only: `Fully Paid` = 0, `Charged Off` = 1 (about 20% defaults)
 - Only information known at application time is used as model input. LendingClub's own grade and interest rate
   are kept only as a benchmark, and post-loan fields only to measure losses.
-- `data/loans_clean.csv.gz` is the preprocessed sample with the engineered features (`loan_to_income`, credit history length)
+- The notebook downloads the source data automatically with `kagglehub` and generates `data/loans_clean.csv.gz` locally with the engineered features (`loan_to_income`, credit history length). The generated `data/` folder is excluded from Git.
 
 ## Notebook
 `lending_notebook.ipynb`
