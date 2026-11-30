@@ -166,6 +166,7 @@ fi
 activated=1
 set_current "$release_dir"
 systemctl restart eab-credit
+"$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" http://127.0.0.1:5001 --api-only --output "$log_dir/http-direct.json"
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-first-start.json"
 systemctl restart eab-credit
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-after-restart.json"
