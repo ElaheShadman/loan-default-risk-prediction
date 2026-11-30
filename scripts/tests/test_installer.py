@@ -4,6 +4,7 @@ import re
 import shlex
 import subprocess
 import unittest
+from packaging.requirements import Requirement
 
 INSTALLER = Path(__file__).resolve().parents[2] / 'deploy/install-vm.sh'
 
@@ -27,10 +28,33 @@ class InstallerTests(unittest.TestCase):
 
     def test_existing_origin_and_nginx_are_required_before_host_changes(self):
         source = INSTALLER.read_text()
-        first_install = source.index('apt-get update')
+        first_install = source.index('install -d ')
         self.assertLess(source.index('Set SMOKE_BASE_URL'), first_install)
         self.assertLess(source.index('command -v nginx'), first_install)
         self.assertLess(source.index('\nnginx -t\n'), first_install)
+        self.assertLess(source.index('systemctl is-active --quiet eab-credit'), first_install)
+        self.assertLess(source.index('Insufficient free disk space'), first_install)
+
+    def test_update_preserves_service_configuration_and_system_packages(self):
+        source = INSTALLER.read_text()
+        for forbidden in ['/etc/systemd/system', 'systemctl daemon-reload', 'systemctl enable', 'apt-get', 'useradd', 'groupadd']:
+            self.assertNotIn(forbidden, source)
+        pip_installs = [line for line in source.splitlines() if '-m pip install' in line]
+        self.assertEqual(len(pip_installs), 2)
+        self.assertTrue(all('--no-cache-dir' in line for line in pip_installs))
+
+    def test_linux_installs_cpu_xgboost_only(self):
+        requirements = INSTALLER.parents[1] / 'flask_app/requirements.txt'
+        selected = {}
+        for line in requirements.read_text().splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            requirement = Requirement(line)
+            if requirement.marker is None or requirement.marker.evaluate({'platform_system': 'Linux'}):
+                selected[requirement.name] = requirement
+        self.assertIn('xgboost-cpu', selected)
+        self.assertNotIn('xgboost', selected)
+        self.assertEqual(str(selected['xgboost-cpu'].specifier), '==3.4.1')
 
 
 if __name__ == '__main__':

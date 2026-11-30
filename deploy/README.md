@@ -2,7 +2,11 @@
 
 This installer targets **Debian 13 (Trixie), x86_64, Python 3.13**, with systemd. It installs a versioned release under `/opt/eab-credit/releases/`, runs Gunicorn as the `eab-credit` service account, and serves the built portal through nginx. Model-library versions come from the app requirements and must match `lending_artifacts/metadata.json`. The VM does not need Node.js or Kaggle data.
 
-**Your nginx configuration is preserved unconditionally.** The installer never installs or upgrades nginx, writes its configuration or site links, or reloads/restarts its service. It only checks that nginx is installed and that `nginx -t` succeeds. The included nginx template is reference material; the installer never applies it. Rollback restores only the EAB release and systemd unit.
+This is an **update of the existing running EAB deployment**, not a fresh VM setup. It requires the active `eab-credit` service to use `/opt/eab-credit/current/flask_app` and `/opt/eab-credit/current/.venv/bin/gunicorn`. It checks the live app's health and available disk space before creating a candidate release. Existing service configuration, system packages, accounts, old releases and Python environments are preserved.
+
+Linux uses **xgboost-cpu 3.4.1**, the same model version without NVIDIA/CUDA dependencies. Pip caching is disabled during installation. The new release gets its own environment because the older live environment may contain incompatible model-library versions; it is never overwritten or deleted.
+
+**Your nginx configuration is preserved unconditionally.** The installer never installs or upgrades nginx, writes its configuration or site links, or reloads/restarts its service. It only checks that nginx is installed and that `nginx -t` succeeds. The included nginx and systemd templates are reference material; the installer never applies them. Rollback restores the active release symlink and restarts the existing EAB service.
 
 Your existing nginx site must already route this application to `127.0.0.1:5001`, and either proxy the frontend to Flask or serve the EAB release's frontend directory. Before deployment, inspect the existing setup and adapt the app to it if necessary.
 
@@ -36,7 +40,7 @@ ssh USER@VM_HOST
 sudo env SMOKE_BASE_URL=https://YOUR_EXISTING_DOMAIN bash /tmp/eab-credit-install.sh /tmp/eab-credit-COMMIT.tar.gz SHA256
 ```
 
-`SMOKE_BASE_URL` is required and must identify this application's existing nginx origin. There is no default origin and no nginx setup step. The installer verifies the archive, creates an isolated Python environment, checks dependency compatibility and model predictions, runs backend tests, and switches `/opt/eab-credit/current` only after preflight succeeds. It then checks the HTTP service, restarts EAB, and checks predictions again. A failed activation restores the previous EAB release and systemd unit; nginx is untouched throughout. Verification logs live under `/opt/eab-credit/verification/RELEASE/`.
+`SMOKE_BASE_URL` is required and must identify this application's existing nginx origin. There is no default origin and no nginx setup step. The installer verifies the archive, creates an isolated Python environment, checks dependency compatibility and model predictions, runs backend tests, and switches `/opt/eab-credit/current` only after preflight succeeds. It then restarts the existing EAB service and checks HTTP predictions, followed by another restart check. A failed activation switches back to the previous release and restarts EAB; configuration remains untouched. Verification logs live under `/opt/eab-credit/verification/RELEASE/`.
 
 Gunicorn listens on **127.0.0.1:5001**. If your existing nginx site listens on loopback port 8080, access it from your laptop through an SSH tunnel:
 
@@ -62,7 +66,7 @@ sudo nginx -t
 sudo systemctl restart eab-credit
 ```
 
-The service uses one Gunicorn worker and one model inference thread, with a 650 MB service memory cap. The installer checks available VM memory and records process usage; confirm those measurements on your VM.
+The included service reference uses one Gunicorn worker and one model inference thread, with a 650 MB memory cap. The updater preserves your actual service settings. It checks available VM memory and records process usage; confirm those measurements on your VM.
 
 To roll back manually, use the previous release path recorded in the verification log, switch the symlink atomically, and restart:
 

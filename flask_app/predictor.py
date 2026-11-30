@@ -1,9 +1,10 @@
 import json
 import pathlib
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import numpy as np
 import pandas as pd
 import joblib
+import xgboost
 from application_schema import CATEGORICAL_OPTIONS, NUMERIC_RULES, PURPOSE_OPTIONS, validate_application
 from repayment import calculate_repayment
 
@@ -18,9 +19,21 @@ _BASE = pathlib.Path(__file__).parent.parent / "lending_artifacts"
 with open(_BASE / "metadata.json") as fh:
     _meta = json.load(fh)
 
+def _model_library_version(package):
+    try:
+        actual = version(package)
+    except PackageNotFoundError:
+        if package != "xgboost":
+            raise
+        actual = version("xgboost-cpu")
+    if package == "xgboost" and xgboost.__version__ != actual:
+        raise RuntimeError("The imported xgboost module and installed distribution have different versions.")
+    return actual
+
+
 # Serialized estimators must run with the versions used to train them.
 for package, expected in _meta["package_versions"].items():
-    actual = version(package)
+    actual = _model_library_version(package)
     if actual != expected:
         raise RuntimeError(
             f"Model requires {package}=={expected}; found {actual}. "
