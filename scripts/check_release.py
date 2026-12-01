@@ -72,7 +72,7 @@ def main():
     }
     import xgboost
     report["xgboost_module_version"] = xgboost.__version__
-    for name in ["numpy", "pandas", "scikit-learn", "xgboost", "joblib", "Flask", "flask-cors", "gunicorn", "scipy", "threadpoolctl"]:
+    for name in ["numpy", "pandas", "scikit-learn", "xgboost", "xgboost-cpu", "joblib", "Flask", "flask-cors", "gunicorn", "scipy", "threadpoolctl"]:
         try:
             report["versions"][name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:

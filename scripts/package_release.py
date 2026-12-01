@@ -12,6 +12,20 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def write_archive(output, contents, source_timestamp):
+    # nginx's default ETag uses file mtime and size. Zero timestamps cause
+    # different, same-sized index.html files to share a stale cache validator.
+    with output.open('wb') as raw:
+        with gzip.GzipFile(filename='', fileobj=raw, mode='wb', mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode='w') as archive:
+                for name, data in sorted(contents.items()):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    info.mode = 0o755 if name.endswith('.sh') else 0o644
+                    info.mtime = source_timestamp
+                    archive.addfile(info, io.BytesIO(data))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "release-bundles")
@@ -27,6 +41,7 @@ def main():
     subprocess.run(["npm", "run", "build"], cwd=ROOT / "flask_app/frontend", check=True)
     subprocess.run([sys.executable, str(ROOT / "scripts/check_release.py")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    source_timestamp = int(subprocess.check_output(['git', 'show', '-s', '--format=%ct', 'HEAD'], cwd=ROOT, text=True).strip())
     sources = {}
     for name in ["app.py", "application_schema.py", "predictor.py", "repayment.py", "wsgi.py", "requirements.txt"]:
         sources[f"flask_app/{name}"] = ROOT / "flask_app" / name
@@ -49,7 +64,7 @@ def main():
     fixture = json.loads(contents["deploy/smoke-fixtures.json"])
     manifest = {
         "target": {"os": "debian", "codename": "trixie", "architecture": "x86_64", "python": "3.13"},
-        "source_commit": commit, "research_commit": fixture["research_commit"], "working_tree_dirty": dirty,
+        "source_commit": commit, "source_timestamp": source_timestamp, "research_commit": fixture["research_commit"], "working_tree_dirty": dirty,
         "artifact_sha256": fixture["artifact_sha256"],
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(contents.items())},
     }
@@ -57,15 +72,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     label = commit[:12] + ("-preview" if dirty else "")
     output = args.output_dir / f"eab-credit-{label}.tar.gz"
-    with output.open("wb") as raw:
-        with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as compressed:
-            with tarfile.open(fileobj=compressed, mode="w") as archive:
-                for name, data in sorted(contents.items()):
-                    info = tarfile.TarInfo(name)
-                    info.size = len(data)
-                    info.mode = 0o755 if name.endswith(".sh") else 0o644
-                    info.mtime = 0
-                    archive.addfile(info, io.BytesIO(data))
+    write_archive(output, contents, source_timestamp)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix(output.suffix + ".sha256").write_text(f"{digest}  {output.name}\n")
     print(json.dumps({"bundle": str(output), "bytes": output.stat().st_size, "sha256": digest, "source_commit": commit, "preview": dirty}, indent=2))

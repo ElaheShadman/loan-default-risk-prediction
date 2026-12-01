@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the authorized Debian Trixie VM after uploading a trusted bundle.
+# Update the existing EAB deployment on Debian Trixie using a trusted bundle.
 set -Eeuo pipefail
 if ! [ -v WHEELHOUSE ]; then WHEELHOUSE=""; fi
 SMOKE_BASE_URL=${SMOKE_BASE_URL:-}
@@ -33,11 +33,41 @@ if ! command -v nginx >/dev/null 2>&1; then
 fi
 nginx -t
 if ! command -v python3 >/dev/null 2>&1; then
-  apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
+  echo "The existing deployment must provide Python 3.13; no system packages will be installed." >&2
+  exit 2
 fi
+python3 -c 'import sys; assert sys.version_info[:2] == (3,13), "Expected Python 3.13 on Trixie"'
 
 install_root=/opt/eab-credit
+if [ ! -L "$install_root/current" ] || [ ! -d "$install_root/current" ]; then
+  echo "Expected an existing EAB release at /opt/eab-credit/current; no fresh installation will be attempted." >&2
+  exit 2
+fi
+if ! systemctl is-active --quiet eab-credit; then
+  echo "The existing eab-credit service must be running before this update." >&2
+  exit 2
+fi
+existing_workdir=$(systemctl show eab-credit --property=WorkingDirectory --value)
+existing_command=$(systemctl show eab-credit --property=ExecStart --value)
+if [ "$existing_workdir" != "$install_root/current/flask_app" ] || [[ "$existing_command" != *"$install_root/current/.venv/bin/gunicorn"* ]]; then
+  echo "Existing service uses a different layout; inspect it before updating. Its configuration will not be replaced." >&2
+  exit 2
+fi
+old_release=$(readlink -f "$install_root/current")
+python3 - "$SMOKE_BASE_URL" <<'PY'
+import json, sys
+from urllib.request import urlopen
+with urlopen(sys.argv[1].rstrip('/') + '/api/health', timeout=10) as response:
+    if response.status != 200 or json.load(response) != {'status': 'ok'}:
+        raise SystemExit('The existing live app did not pass its health check')
+PY
+# Both the new environment and pip temporary files use this disk filesystem.
+# /tmp may be a small RAM-backed mount, so it is not used for package staging.
+available_disk_kib=$(df -Pk "$install_root" | awk 'NR==2 {print $4}')
+if [ "$available_disk_kib" -lt 750000 ]; then
+  echo "Insufficient free disk space at $install_root (need 750000 KiB). The live release is unchanged." >&2
+  exit 2
+fi
 install -d -m 0755 "$install_root/releases" "$install_root/verification"
 stage=$(mktemp -d "$install_root/releases/.staging-XXXXXX")
 python3 - "$bundle" "$stage" <<'PY'
@@ -84,16 +114,8 @@ cp /etc/os-release "$log_dir/os-release"
 uname -a > "$log_dir/uname.txt"
 free -m > "$log_dir/memory-before.txt"
 
-if [ -e "$install_root/current" ] && [ ! -L "$install_root/current" ]; then
-  echo "current must be an app-owned symlink, not an existing directory." >&2
-  exit 2
-fi
-old_release=""
-if [ -L "$install_root/current" ] && [ -d "$install_root/current" ]; then
-  old_release=$(readlink -f "$install_root/current")
-fi
 printf '%s\n' "$old_release" > "$log_dir/previous-release.txt"
-unit_touched=0
+systemctl cat eab-credit > "$log_dir/existing-service.txt"
 activated=0
 
 set_current() {
@@ -110,36 +132,21 @@ on_failure() {
   set +e
   if [ "$activated" -eq 1 ]; then
     systemctl stop eab-credit
-    if [ -n "$old_release" ]; then set_current "$old_release"; else rm -f "$install_root/current"; fi
-  fi
-  if [ "$unit_touched" -eq 1 ]; then
-    if [ -e "$log_dir/unit.before" ] || [ -L "$log_dir/unit.before" ]; then
-      cp -a --remove-destination "$log_dir/unit.before" /etc/systemd/system/eab-credit.service
-    else
-      systemctl disable eab-credit
-      rm -f /etc/systemd/system/eab-credit.service
-    fi
-    systemctl daemon-reload
-    if [ -n "$old_release" ]; then systemctl restart eab-credit; fi
+    set_current "$old_release"
+    systemctl restart eab-credit
   fi
   echo "Installation failed; previous activation restored where present. Evidence: $log_dir" >&2
   exit "$status"
 }
 trap 'on_failure "$?"' ERR
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends python3 python3-venv libgomp1 libstdc++6 ca-certificates
-python3 -c 'import sys; assert sys.version_info[:2] == (3,13), "Expected Python 3.13 on Trixie"'
-if ! getent group eab-credit >/dev/null 2>&1; then groupadd --system eab-credit; fi
-if ! id eab-credit >/dev/null 2>&1; then
-  useradd --system --gid eab-credit --no-create-home --shell /usr/sbin/nologin eab-credit
-fi
-python3 -m venv "$release_dir/.venv"
+pip_tmp="$release_dir/.pip-tmp"
+install -d -m 0700 "$pip_tmp"
+TMPDIR="$pip_tmp" python3 -m venv "$release_dir/.venv"
 if [ -n "$WHEELHOUSE" ]; then
-  "$release_dir/.venv/bin/python" -m pip install --no-index --find-links "$WHEELHOUSE" --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
+  TMPDIR="$pip_tmp" "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --no-index --find-links "$WHEELHOUSE" --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
 else
-  "$release_dir/.venv/bin/python" -m pip install --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
+  TMPDIR="$pip_tmp" "$release_dir/.venv/bin/python" -m pip install --no-cache-dir --only-binary=:all: -r "$release_dir/deploy/requirements.txt"
 fi
 "$release_dir/.venv/bin/python" -m pip check
 "$release_dir/.venv/bin/python" -m pip freeze > "$log_dir/pip-freeze.txt"
@@ -152,20 +159,14 @@ fi
 "$release_dir/.venv/bin/python" "$release_dir/scripts/check_release.py" --output "$log_dir/preflight.json"
 (cd "$release_dir/flask_app" && ../.venv/bin/python -m unittest discover -s tests -v)
 
-if ! systemctl is-active --quiet eab-credit && ss -ltnH '( sport = :5001 )' | awk 'END {exit(NR==0)}'; then
-  echo "Port 5001 is occupied by a different service; no process will be killed." >&2
+if [ "$(readlink -f "$install_root/current")" != "$old_release" ]; then
+  echo "The active release changed during preparation; no activation will be attempted." >&2
   exit 2
 fi
-if [ -e /etc/systemd/system/eab-credit.service ] || [ -L /etc/systemd/system/eab-credit.service ]; then
-  cp -a /etc/systemd/system/eab-credit.service "$log_dir/unit.before"
-fi
-unit_touched=1
-install -m 0644 "$release_dir/deploy/eab-credit.service" /etc/systemd/system/eab-credit.service
 activated=1
 set_current "$release_dir"
-systemctl daemon-reload
-systemctl enable eab-credit
 systemctl restart eab-credit
+"$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" http://127.0.0.1:5001 --api-only --output "$log_dir/http-direct.json"
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-first-start.json"
 systemctl restart eab-credit
 "$release_dir/.venv/bin/python" "$release_dir/scripts/smoke_http.py" "$SMOKE_BASE_URL" --output "$log_dir/http-after-restart.json"
@@ -180,4 +181,4 @@ fi
 df -h / > "$log_dir/disk.txt"
 ss -ltnp > "$log_dir/listeners.txt"
 echo "Verified demo at $SMOKE_BASE_URL (loopback URLs require a tunnel for remote browsers)."
-echo "nginx configuration and service were left untouched. Evidence: $log_dir"
+echo "nginx, service configuration, system packages and existing release files were left untouched. Evidence: $log_dir"

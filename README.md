@@ -2,7 +2,7 @@
 
 **By Elahe, Ayush and Benjamin**
 
-**Live app:** http://eab-credit.preview.james-benjamin.com/
+**Live app:** https://eab-credit.preview.james-benjamin.com/
 
 ## The Problem
 A loan officer (lender) commits money to a borrower without knowing whether it will be repaid or not (defaulted).
