@@ -31,7 +31,7 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=ROOT / "release-bundles")
     parser.add_argument("--allow-dirty", action="store_true", help="Label a local preview snapshot; do not call it a committed deployment")
     args = parser.parse_args()
-    release_paths = ["flask_app", "lending_artifacts", "deploy", "scripts", "README.md"]
+    release_paths = ["flask_app", "lending_artifacts", "deploy", "scripts", "docs", "README.md"]
     tracked_dirty = bool(subprocess.check_output(["git", "diff", "HEAD", "--", *release_paths], cwd=ROOT))
     untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", *release_paths], cwd=ROOT, text=True).strip()
     dirty = tracked_dirty or bool(untracked)
@@ -45,7 +45,7 @@ def main():
     sources = {}
     for name in ["app.py", "application_schema.py", "predictor.py", "repayment.py", "wsgi.py", "requirements.txt"]:
         sources[f"flask_app/{name}"] = ROOT / "flask_app" / name
-    allowed = {"deploy": {".sh", ".conf", ".service", ".txt", ".json", ".md"}, "lending_artifacts": {".joblib", ".json"}}
+    allowed = {"deploy": {".sh", ".conf", ".service", ".txt", ".json", ".md"}, "lending_artifacts": {".joblib", ".json"}, "docs": {".md", ".png"}}
     for prefix, suffixes in allowed.items():
         for path in (ROOT / prefix).rglob("*"):
             if path.is_file() and path.suffix in suffixes and "__pycache__" not in path.parts:
