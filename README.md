@@ -4,7 +4,7 @@ EAB Credit is a loan officer portal that estimates a borrower's probability of d
 
 The project connects a reproducible data science notebook with a working React and Flask application. It explores how default prediction can support lending decisions when approving a defaulter is more costly than rejecting a borrower who would repay.
 
-**[Open the live application](https://eab-credit.preview.james-benjamin.com/)** · **[Explore the notebook](lending_notebook.ipynb)** · **[VM deployment guide](deploy/README.md)**
+**[Open the live application](https://eab-credit.preview.james-benjamin.com/)** · **[Explore the notebook](notebook.ipynb)** · **[VM deployment guide](deploy/README.md)**
 
 ## Table of contents
 
@@ -115,7 +115,7 @@ After completing the Python setup above:
 
 ```bash
 .venv/bin/python -m pip install matplotlib kagglehub jupyter
-.venv/bin/jupyter notebook lending_notebook.ipynb
+.venv/bin/jupyter notebook notebook.ipynb
 ```
 
 Run the cells in order. The first run downloads the source data through `kagglehub`. The final export replaces all three files in `lending_artifacts/`. After retraining, check that the app's inputs, dependencies, and example predictions still match the new artifacts.
@@ -124,7 +124,7 @@ Run the cells in order. The first run downloads the source data through `kaggleh
 
 | Path | Contents |
 |---|---|
-| [lending_notebook.ipynb](lending_notebook.ipynb) | Data preparation, exploration, modelling, evaluation, and artifact export |
+| [notebook.ipynb](notebook.ipynb) | Data preparation, exploration, modelling, evaluation, and artifact export |
 | [flask_app/](flask_app/) | Flask API, input validation, prediction, and repayment calculations |
 | [flask_app/frontend/](flask_app/frontend/) | React portal, components, and frontend tests |
 | [lending_artifacts/](lending_artifacts/) | Trained pipeline, Platt calibrator, and model metadata |
