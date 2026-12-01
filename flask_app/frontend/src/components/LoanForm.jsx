@@ -184,10 +184,10 @@ export default function LoanForm({ options, onResult }) {
           tip={<>
             <p>The total amount the applicant is requesting to borrow.</p>
             <TipDetail label="Accepted amount">
-              <p><strong>$500–$40,000</strong>, in increments of $500.</p>
+              <p><strong>$500 or more</strong>. Amounts can include cents.</p>
             </TipDetail>
           </>}>
-          <NumberInput value={form.loan_amnt} onChange={setNum("loan_amnt")} min={500} max={40000} step={500} required />
+          <NumberInput value={form.loan_amnt} onChange={setNum("loan_amnt")} min={500} step={0.01} required />
         </Field>
 
         <Field label="Loan Term"

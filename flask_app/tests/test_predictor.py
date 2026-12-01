@@ -64,7 +64,7 @@ class PredictorTests(unittest.TestCase):
 
     def test_invalid_numeric_values_never_reach_the_model(self):
         cases = [
-            ("loan_amnt", 0), ("loan_amnt", -500), ("loan_amnt", 40001),
+            ("loan_amnt", 0), ("loan_amnt", -500),
             ("annual_inc", 0), ("annual_inc", -1000),
             ("fico_avg", 299), ("fico_avg", 851),
             ("dti", -1), ("dti", 101),
@@ -89,6 +89,20 @@ class PredictorTests(unittest.TestCase):
                 response = self.client.post("/api/score", json={field: value})
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("whole number", response.get_json()["field_errors"][field])
+
+    def test_larger_loans_reach_the_model_without_clipping(self):
+        for amount in (40001.25, 100000, 1000000, 1000000000):
+            with self.subTest(amount=amount):
+                with patch.object(predictor._xgb, 'predict_proba', wraps=predictor._xgb.predict_proba) as model:
+                    response = self.client.post('/api/score', json={'loan_amnt': amount, 'annual_inc': 100000})
+                self.assertEqual(response.status_code, 200)
+                row = model.call_args.args[0].iloc[0]
+                self.assertEqual(row['loan_amnt'], amount)
+                self.assertAlmostEqual(row['loan_to_income'], amount / 100000)
+                result = response.get_json()
+                self.assertEqual(result['loan_amnt'], amount)
+                self.assertTrue(np.isfinite(result['monthly_payment']))
+                self.assertTrue(np.isfinite(result['el_dollars']))
 
     def test_explicitly_empty_required_values_are_not_replaced_with_defaults(self):
         for field in ("loan_amnt", "annual_inc", "fico_avg", "dti"):
