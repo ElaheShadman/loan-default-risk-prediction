@@ -1,10 +1,21 @@
-# EAB Credit — Loan Default Risk & Pricing
+# EAB Credit: Loan Default Risk and Pricing
 
 EAB Credit is a loan officer portal that estimates a borrower's probability of default from application-time information. It combines a calibrated XGBoost model with an interactive form to show a risk assessment, suggested interest rate, repayment amounts, and expected credit loss.
 
 The project connects a reproducible data science notebook with a working React and Flask application. It explores how default prediction can support lending decisions when approving a defaulter is more costly than rejecting a borrower who would repay.
 
 **[Open the live application](https://eab-credit.preview.james-benjamin.com/)** · **[Explore the notebook](lending_notebook.ipynb)** · **[VM deployment guide](deploy/README.md)**
+
+## Table of contents
+
+- [What the application does](#what-the-application-does)
+- [Installation and local setup](#installation-and-local-setup)
+- [Usage](#usage)
+- [Data and model](#data-and-model)
+- [Repository guide](#repository-guide)
+- [Development and checks](#development-and-checks)
+- [VM deployment](#vm-deployment)
+- [Contributors](#contributors)
 
 ![EAB Credit loan application form](docs/images/loan-officer-portal.png)
 
