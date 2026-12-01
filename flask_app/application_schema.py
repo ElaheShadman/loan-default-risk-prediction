@@ -3,7 +3,7 @@ import math
 # Keep server validation consistent with the application fields.
 # Omitted fields use training defaults; explicitly invalid values are rejected.
 NUMERIC_RULES = {
-    "loan_amnt":             (500,  40000, False, True,  "Loan amount"),
+    "loan_amnt":             (500,  None,  False, True,  "Loan amount"),
     "annual_inc":            (1000, None,  False, True,  "Annual income"),
     "fico_avg":              (300,  850,   True,  True,  "FICO score"),
     "dti":                   (0,    100,   False, True,  "DTI"),
