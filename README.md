@@ -169,6 +169,6 @@ Bundles are generated locally in `release-bundles/` and excluded from Git.
 
 | Contributor | Focus |
 |---|---|
-| Elahe | Data preparation, leakage policy, exploration, preprocessing, and baselines |
-| Ayush | Bias–variance, Random Forest, XGBoost tuning, and feature selection |
-| Benjamin | Model comparison, calibration, evaluation, pricing, application, and deployment |
+| Elahe | Notebook Sections 1–7: problem, data policy, cleaning, exploration, feature engineering, time split, preprocessing, and metrics |
+| Ayush | Notebook Sections 8–9: model selection and feature importance |
+| Benjamin | Notebook Sections 10–15: validation, calibration, testing, pricing, artifacts, conclusions, and glossary; application and deployment |
