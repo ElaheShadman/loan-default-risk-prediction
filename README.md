@@ -169,6 +169,6 @@ Bundles are generated locally in `release-bundles/` and excluded from Git.
 
 | Contributor | Focus |
 |---|---|
-| Elahe | Notebook Sections 1–7: problem, data policy, cleaning, exploration, feature engineering, time split, preprocessing, and metrics |
-| Ayush | Notebook Sections 8–9: model selection and feature importance |
+| Elahe | Notebook Sections 1–6: problem, data policy, cleaning, exploration, feature engineering, and time split |
+| Ayush | Notebook Sections 7–9: preprocessing and metrics, model selection, and feature importance |
 | Benjamin | Notebook Sections 10–15: validation, calibration, testing, pricing, artifacts, conclusions, and glossary; application and deployment |
